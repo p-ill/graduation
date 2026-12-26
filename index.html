@@ -573,7 +573,13 @@ B는 당신이 죽었다는 것을 모른 채 이곳에 옵니다.
 <script>
 /* ── 1. Firebase 설정: 여기에 콘솔의 값을 붙여넣으면 온라인 2인 플레이가 됩니다.
       비워 두면 같은 브라우저의 탭 두 개로 시험할 수 있어요. ── */
-const FIREBASE_CONFIG = { apiKey:"", authDomain:"", databaseURL:"", projectId:"", appId:"" };
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyDX7nF8pkgvWdpMDWUwt4vITUd-LmWXKIc",
+  authDomain: "graduation-49c0b.firebaseapp.com",
+  databaseURL: "https://graduation-49c0b-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "graduation-49c0b",
+  appId: "1:206587361838:web:d4048300efddadfc29bdbf"
+};
 
 const $ = s => document.querySelector(s);
 const el = (tag, cls, text) => { const e=document.createElement(tag); if(cls)e.className=cls; if(text!=null)e.textContent=text; return e; };
