@@ -1,0 +1,10 @@
+{
+  "rules": {
+    "rooms": {
+      "$code": { ".read": true, ".write": true }
+    },
+    "players": { ".read": true, "$uid": { ".write": true } },
+    "log": { ".read": true, "$id": { ".write": "!data.exists()" } },
+    "daily": { ".read": true, "$day": { ".write": true } }
+  }
+}
