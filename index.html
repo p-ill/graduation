@@ -919,14 +919,23 @@ const explore = i => { const spot=PLACES[S.place].spots[i], stat=SPOT_STATS[S.pl
       if(!r.ok) out.push(say(SCRIPT.keyFail));
       out.push(say(spot.text));
     } else out.push(say(r.ok?spot.text:next(s,SCRIPT.spotFail,'spot')));
+    talkHint(s,out);
   });
 };
 
 /* 먹을 것 · 쉬기 */
+/* 첫 장소를 다 둘러보면 말을 꺼낼 거리를 한 번 던져줍니다 */
+const talkHint = (s,out) => {
+  if(s.phase!=='explore' || s.hinted || s.visited[s.place]!==1 || s.turns>=8) return;
+  if(![0,1,2].every(i=>s.explored[s.place+i]) || !s.looked[s.place]) return;
+  s.hinted = true;
+  out.push(say(SCRIPT.talkHint), say(SCRIPT.talkA,'A'), say(SCRIPT.talkB,'B'));
+};
 const findFood = () => act((s,out) => {
   if(!['explore','omen','after'].includes(s.phase) || s.looked[s.place]) return false;
   s.looked[s.place] = true; if(SCRIPT.foods[s.place]) s.food[s.place] = true;
   out.push(say(PLACES[s.place].food));
+  talkHint(s,out);
 });
 const eat = key => act((s,out) => {
   if(!s.food[key] || s.hp>=100) return false;
