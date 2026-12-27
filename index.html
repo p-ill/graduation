@@ -926,7 +926,7 @@ const explore = i => { const spot=PLACES[S.place].spots[i], stat=SPOT_STATS[S.pl
 /* 먹을 것 · 쉬기 */
 /* 첫 장소를 다 둘러보면 말을 꺼낼 거리를 한 번 던져줍니다 */
 const talkHint = (s,out) => {
-  if(s.phase!=='explore' || s.hinted || s.visited[s.place]!==1 || s.turns>=8) return;
+  if(s.phase!=='explore' || s.hinted || s.visited[s.place]!==1 || s.turns>=6) return;
   if(![0,1,2].every(i=>s.explored[s.place+i]) || !s.looked[s.place]) return;
   s.hinted = true;
   out.push(say(SCRIPT.talkHint), say(SCRIPT.talkA,'A'), say(SCRIPT.talkB,'B'));
@@ -963,7 +963,7 @@ const onTalk = text => act((s,out) => {
     const m = s.memories[s.place] ||= {};
     m[role] ||= text.slice(0,80);
     s.turns = (s.turns||0) + 1;
-    if(s.phase==='explore' && s.turns>=8 && s.found){
+    if(s.phase==='explore' && s.turns>=6 && s.found){
       s.phase='omen'; s.turns=0; out.push(say(SCRIPT.foes[s.visited[s.place]-1].omen));
     } else if(s.phase==='omen' && s.turns>=2){
       const n = s.visited[s.place]-1, f = FOES[n];
