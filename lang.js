@@ -189,6 +189,12 @@ No way I'm drinking from those taps.......`,
    restName: `Splash cold water on your face`,
    rest: `The cold water clears your head a little.
 ! Recovered 20 HP.`}},
+ talkHint: `There doesn't seem to be anything left to look around.
+...With just the two of us, it's strangely quiet.`,
+ talkA: `You quietly watch {B}'s face in profile.
+...I want to hear that voice just a little longer.`,
+ talkB: `What could {A} be thinking right now?
+...Should I speak first?`,
  keyFail: `For an instant something felt wrong, and you hesitated. You reached out anyway.`,
  spotFail: [`You peer in but can't make anything out. A chill runs down your back.`,
   `You search for ages and your hands come up empty.`,
@@ -501,6 +507,12 @@ const L_ZH = {
    restName: `用冷水洗把脸`,
    rest: `冰凉的水一碰到脸，神志清醒了些。
 ！体力恢复了20。`}},
+ talkHint: `好像没有别处可看了。
+……只剩下两个人，莫名地安静。`,
+ talkA: `静静地看着{B}的侧脸。
+……想再多听一会儿那个声音。`,
+ talkB: `{A}现在在想什么呢。
+……要不要先开口呢。`,
  keyFail: `刹那间有种异样的感觉，你迟疑了一下。但还是伸出了手。`,
  spotFail: [`往里看了看，却看不真切。后背一阵发凉。`, `摸索了半天，什么也没摸到。`, `刚才好像明明有东西，再看又空了。`, `目光总是滑开。怎么也集中不了精神。`],
  napName: `回图书馆睡一会儿`,
@@ -810,6 +822,12 @@ const L_JA = {
    restName: `冷たい水で顔を洗う`,
    rest: `冷たい水に触れると、少し頭がはっきりする。
 ！体力が20回復しました。`}},
+ talkHint: `もう見て回るところはなさそうだ。
+……二人きりになると、妙に静かだ。`,
+ talkA: `{B}の横顔をじっと見つめる。
+……その声を、もう少しだけ聞いていたい。`,
+ talkB: `{A}は今、何を考えているんだろう。
+……こっちから話しかけてみようか。`,
  keyFail: `一瞬、妙な感じがして手が止まった。それでも、手を伸ばした。`,
  spotFail: [`のぞき込んでみたが、よく見えない。背筋が寒い。`, `しばらく探ってみても、何も手に触れない。`, `何かあった気がしたのに、見直すと空っぽだ。`, `目がすべってしまう。集中できない。`],
  napName: `図書室でひと眠り`,
