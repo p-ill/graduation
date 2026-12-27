@@ -187,6 +187,7 @@ body{word-break:keep-all}
   <h2>졸업앨범 <span id="myRole"></span></h2>
   <div class="row"><img class="photo" id="preview" alt=""><label class="sub">프로필 사진<input type="file" id="file" accept="image/*"></label></div>
   <label class="sub">이름<input id="pName" maxlength="10"></label>
+  <p class="sub" id="nameMsg" role="alert" hidden></p>
   <label class="sub">나이<input value="20" disabled></label>
   <label class="sub">한 줄 소개 (상대에게 보입니다)<input id="pIntro" maxlength="40"></label>
   <div class="kv"><b>능력치</b><span class="sub">남은 점수 <span id="remain">100</span></span></div>
@@ -232,7 +233,9 @@ body{word-break:keep-all}
 <script src="lang.js"></script>
 <script>
 /* ── 1. Firebase 설정: 여기에 콘솔의 값을 붙여넣으면 온라인 2인 플레이가 됩니다.
-      비워 두면 같은 브라우저의 탭 두 개로 시험할 수 있어요. ── */
+      비워 두면 같은 브라우저의 탭 두 개로 시험할 수 있어요.
+      databaseURL 은 싱가포르 리전인지 확인하세요:
+      https://<PROJECT_ID>-default-rtdb.asia-southeast1.firebasedatabase.app ── */
 const FIREBASE_CONFIG = {
   apiKey: "AIzaSyDX7nF8pkgvWdpMDWUwt4vITUd-LmWXKIc",
   authDomain: "graduation-49c0b.firebaseapp.com",
@@ -276,7 +279,9 @@ function localDB(){
     get:async p=>dig(all(),p), set,
     push:(p,v)=>set(p+'/'+Date.now().toString(36).padStart(9,'0')+(seq++).toString(36).padStart(4,'0')+Math.random().toString(36).slice(2,6),v),
     tx:async(p,fn)=>{const n=fn(dig(all(),p));if(n===undefined)return false;await set(p,n);return true;},
-    on:(p,cb)=>{const s={p,cb};subs.push(s);emit();}
+    on:(p,cb)=>{const s={p,cb};subs.push(s);emit();},
+    presence:p=>{ const k=p+'/'+Math.random().toString(36).slice(2,8), on=()=>set(k,true); on();
+      addEventListener('pagehide',()=>set(k,null)); addEventListener('pageshow',on); }
   };
 }
 async function fireDB(){
@@ -287,7 +292,9 @@ async function fireDB(){
   return {
     get:async p=>(await r(p).get()).val(), set:(p,v)=>r(p).set(v), push:(p,v)=>r(p).push(v),
     tx:async(p,fn)=>(await r(p).transaction(fn)).committed,
-    on:(p,cb)=>r(p).on('value',s=>cb(s.val()))
+    on:(p,cb)=>r(p).on('value',s=>cb(s.val())),
+    presence:p=>firebase.database().ref('.info/connected').on('value',s=>{ if(!s.val()) return;
+      const me=r(p).push(); me.onDisconnect().remove().then(()=>me.set(true)); })
   };
 }
 
@@ -327,9 +334,42 @@ async function enter(c,create){
     record('room_created');
   }else if(!await db.get('rooms/'+c+'/created')) return alert(T('noCode'));
   const ok=await db.tx(`rooms/${c}/members`,m=>{m=m||{};if(!m[uid]&&Object.keys(m).length>=2)return;m[uid]=m[uid]||{t:Date.now()};return m;});
-  if(!ok) return alert(T('full'));
+  if(!ok && !await takeOver(c)) return alert(T('full'));
+  db.presence(`rooms/${c}/online/${uid}`);
   code=c; store.set('code',c); $('#codeOut').textContent=c;
-  db.on('rooms/'+c,v=>{room=v||{};render();});
+  db.on('rooms/'+c,v=>{room=v||{};watchPartner();render();});
+}
+const isOnline=(r,id)=>Object.values(r.online?.[id]||{}).some(Boolean);
+/* 방이 꽉 찼어도, 연결이 끊긴 사람의 자리는 이어받습니다 (창을 닫았다가 초대 링크로 다시 들어온 경우) */
+async function takeOver(c){
+  let took=false;
+  await db.tx('rooms/'+c,r=>{
+    if(!r) return r;
+    took=false;
+    const gone=Object.keys(r.members||{}).find(id=>!isOnline(r,id));
+    if(!gone) return;
+    r.members[uid]=r.members[gone]; delete r.members[gone];
+    for(const k in r.roles||{}) if(r.roles[k]===gone) r.roles[k]=uid;
+    took=true; return r;
+  });
+  /* 이미 시작한 방이면 지난 대화는 한 번에 보여 줍니다 */
+  if(took && await db.get(`rooms/${c}/opened`)) store.set('seen',c);
+  return took;
+}
+/* 상대 연결이 3초 넘게 끊기면 안내만 띄우고, 방은 남겨 둡니다 */
+let goneTimer=null, goneBar=null;
+function partnerNote(){
+  if(room.debug||document.getElementById('ending')||!room.members) return '';
+  if(!room.members[uid]) return 'movedAway';
+  const other=Object.keys(room.members).find(id=>id!==uid);
+  return other && !isOnline(room,other) ? 'partnerGone' : '';
+}
+function watchPartner(){
+  if(!partnerNote()){ clearTimeout(goneTimer); goneTimer=null; goneBar?.remove(); goneBar=null; return; }
+  if(goneTimer) return;
+  goneTimer=setTimeout(()=>{ const k=partnerNote(); goneTimer=null; if(!k) return;
+    if(!goneBar){ goneBar=el('div'); goneBar.id='gone'; document.body.append(goneBar); }
+    goneBar.textContent=T(k); },3000);
 }
 /* 통계: 방 코드는 남기지 않음 */
 function record(event){
@@ -338,6 +378,14 @@ function record(event){
   db.set('players/'+uid,{last:Date.now()});
   db.push('log',{event,t:Date.now()});
   db.tx('daily/'+day+'/'+event,n=>(n||0)+1);
+}
+
+/* 어느 언어로 엔딩까지 봤는지 (한 사람당 1번) */
+function recordEnding(){
+  if(room.debug) return;
+  const day=new Date(Date.now()+9*3600e3).toISOString().slice(0,10);
+  db.push('log',{event:'ending',lang:LANG,t:Date.now()});
+  db.tx('daily/'+day+'/ending_'+LANG,n=>(n||0)+1);
 }
 
 function render(){
@@ -764,7 +812,17 @@ $('#btnSms').onclick=()=>{
   db.set(`rooms/${code}/sms`,[...document.querySelectorAll('.smsIn')].map(i=>i.value.trim()));
 };
 ['#pName','#pIntro','#pFeel'].forEach(s=>$(s).oninput=check);
-$('#btnSave').onclick=()=>db.set(`rooms/${code}/profiles/${role}`,{name:$('#pName').value.trim(),intro:$('#pIntro').value.trim(),feel:$('#pFeel').value.trim(),stats:{...pts},photo,age:20});
+$('#pName').addEventListener('input',()=>$('#nameMsg').hidden=true);
+$('#btnSave').onclick=async()=>{
+  const mine={name:$('#pName').value.trim(),intro:$('#pIntro').value.trim(),feel:$('#pFeel').value.trim(),stats:{...pts},photo,age:20}, key=n=>String(n||'').trim().normalize('NFC').toLowerCase();
+  let dup=false;
+  await db.tx(`rooms/${code}/profiles`,p=>{
+    p=p||{}; dup=Object.entries(p).some(([r,o])=>r!==role&&key(o?.name)===key(mine.name));
+    if(dup) return;
+    p[role]=mine; return p;
+  });
+  $('#nameMsg').hidden=!dup; if(dup) $('#nameMsg').textContent=T('dupName');
+};
 $('#mode').onclick=()=>{mode=mode==='say'?'act':'say';$('#mode').textContent=T(mode);$('#text').placeholder=T(mode+'Ph');};
 addEventListener('keydown',e=>{
   if(e.key!=='Tab'||!opened||document.querySelector('.modal,#detail,#ending')) return;
@@ -1016,6 +1074,8 @@ const css = el('style'); css.textContent = `
 #acts{display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px 0;background:var(--ink);align-items:center}
 #acts:empty{display:none}#acts button{padding:5px 12px}
 main{position:relative}
+#gone{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:20;width:max-content;max-width:calc(100% - 32px);background:var(--ink);color:var(--paper);border:1px solid var(--paper);padding:8px 14px;font-size:14px;text-align:center;box-shadow:3px 3px 0 #000}
+#nameMsg{color:#d79a9a;margin:0}
 #toast{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);background:var(--ink);border:1px solid var(--paper);padding:18px 28px;text-align:center;box-shadow:4px 4px 0 #000;z-index:5}
 #toast canvas,#ending canvas{width:80px;height:80px;image-rendering:pixelated}
 #flash{position:fixed;inset:0;background:#fff;z-index:20;animation:flash 3s forwards;pointer-events:none}
@@ -1128,7 +1188,7 @@ function actions(){
 
 function ending(){
   if(endingDrawn) return; endingDrawn=true;
-  markEnded(code); store.set('code',''); history.replaceState(null,'',location.pathname);
+  markEnded(code); recordEnding(); goneBar?.remove(); store.set('code',''); history.replaceState(null,'',location.pathname);
   const flash=el('div'); flash.id='flash'; document.body.append(flash); setTimeout(()=>flash.remove(),3000);
   const box=el('div'); box.id='ending'; document.body.append(box);
   const E=SCRIPT.ending, parts=[];
