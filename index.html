@@ -302,7 +302,10 @@ async function fireDB(){
 const store={get:k=>{try{return sessionStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{sessionStorage.setItem(k,v)}catch{}}};
 const endedRooms=()=>{ try{ return JSON.parse(localStorage.getItem('grad_ended'))||[]; }catch{ return []; } };
 const markEnded=c=>{ try{ localStorage.setItem('grad_ended',JSON.stringify([...endedRooms(),c].slice(-30))); }catch{} };
-const uid=store.get('uid')||Math.random().toString(36).slice(2,10); store.set('uid',uid);
+let uid=store.get('uid')||Math.random().toString(36).slice(2,10); store.set('uid',uid);
+/* 이 기기에서 앉았던 자리를 기억해 두고, 탭을 닫았다 와도 원래 자리로 돌아갑니다 */
+const seats=()=>{ try{ return JSON.parse(localStorage.getItem('grad_seats'))||{}; }catch{ return {}; } };
+const saveSeat=c=>{ try{ const all=seats(); all[c]=[...new Set([...(all[c]||[]),uid])]; localStorage.setItem('grad_seats',JSON.stringify(Object.fromEntries(Object.entries(all).slice(-30)))); }catch{} };
 let code=null, room={}, role=null, photo='', mode='say', tab='inv', opened=false;
 
 const BRIEF=SCRIPT.brief;
@@ -333,20 +336,41 @@ async function enter(c,create){
     await db.set('rooms/'+c,{created:Date.now()});
     record('room_created');
   }else if(!await db.get('rooms/'+c+'/created')) return alert(T('noCode'));
+  const now=await db.get('rooms/'+c)||{};
+  if(!now.members?.[uid]){
+    const mine=(seats()[c]||[]).find(id=>now.members?.[id]&&!isOnline(now,id));
+    if(mine){ uid=mine; store.set('uid',uid); if(now.opened) store.set('seen',c); }
+  }
   const ok=await db.tx(`rooms/${c}/members`,m=>{m=m||{};if(!m[uid]&&Object.keys(m).length>=2)return;m[uid]=m[uid]||{t:Date.now()};return m;});
   if(!ok && !await takeOver(c)) return alert(T('full'));
+  saveSeat(c);
   db.presence(`rooms/${c}/online/${uid}`);
   code=c; store.set('code',c); $('#codeOut').textContent=c;
   db.on('rooms/'+c,v=>{room=v||{};watchPartner();render();});
 }
 const isOnline=(r,id)=>Object.values(r.online?.[id]||{}).some(Boolean);
 /* 방이 꽉 찼어도, 연결이 끊긴 사람의 자리는 이어받습니다 (창을 닫았다가 초대 링크로 다시 들어온 경우) */
+/* 둘 다 끊겨 있으면 어느 자리인지 알 수 없으니 이름을 보고 고르게 합니다 */
+function pickSeat(list){
+  return new Promise(done=>{
+    const wrap=el('div','modal'), box=el('div','box');
+    box.append(el('p',null,{ko:'누구로 이어서 할까요?',en:'Who are you continuing as?',zh:'要以谁的身份继续？',ja:'どちらで続けますか？'}[LANG]));
+    for(const [id,name] of list){ const b=el('button',null,name); b.type='button'; b.onclick=()=>{wrap.remove();done(id);}; box.append(b); }
+    wrap.append(box); document.body.append(wrap);
+  });
+}
 async function takeOver(c){
-  let took=false;
+  let took=false, want=null;
+  const before=await db.get('rooms/'+c)||{};
+  const away=Object.keys(before.members||{}).filter(id=>!isOnline(before,id));
+  if(away.length===2){
+    const nameIn=id=>{ const r=['A','B'].find(k=>before.roles?.[k]===id); return r&&(before.profiles?.[r]?.name||r); };
+    if(away.every(nameIn)) want=await pickSeat(away.map(id=>[id,nameIn(id)]));
+  }
   await db.tx('rooms/'+c,r=>{
     if(!r) return r;
     took=false;
-    const gone=Object.keys(r.members||{}).find(id=>!isOnline(r,id));
+    const gone=Object.keys(r.members||{}).find(id=>!isOnline(r,id)&&(!want||id===want));
     if(!gone) return;
     r.members[uid]=r.members[gone]; delete r.members[gone];
     for(const k in r.roles||{}) if(r.roles[k]===gone) r.roles[k]=uid;
@@ -919,23 +943,14 @@ const explore = i => { const spot=PLACES[S.place].spots[i], stat=SPOT_STATS[S.pl
       if(!r.ok) out.push(say(SCRIPT.keyFail));
       out.push(say(spot.text));
     } else out.push(say(r.ok?spot.text:next(s,SCRIPT.spotFail,'spot')));
-    talkHint(s,out);
   });
 };
 
 /* 먹을 것 · 쉬기 */
-/* 첫 장소를 다 둘러보면 말을 꺼낼 거리를 한 번 던져줍니다 */
-const talkHint = (s,out) => {
-  if(s.phase!=='explore' || s.hinted || s.visited[s.place]!==1 || s.turns>=6) return;
-  if(![0,1,2].every(i=>s.explored[s.place+i]) || !s.looked[s.place]) return;
-  s.hinted = true;
-  out.push(say(SCRIPT.talkHint), say(SCRIPT.talkA,'A'), say(SCRIPT.talkB,'B'));
-};
 const findFood = () => act((s,out) => {
   if(!['explore','omen','after'].includes(s.phase) || s.looked[s.place]) return false;
   s.looked[s.place] = true; if(SCRIPT.foods[s.place]) s.food[s.place] = true;
   out.push(say(PLACES[s.place].food));
-  talkHint(s,out);
 });
 const eat = key => act((s,out) => {
   if(!s.food[key] || s.hp>=100) return false;
@@ -963,7 +978,7 @@ const onTalk = text => act((s,out) => {
     const m = s.memories[s.place] ||= {};
     m[role] ||= text.slice(0,80);
     s.turns = (s.turns||0) + 1;
-    if(s.phase==='explore' && s.turns>=6 && s.found){
+    if(s.phase==='explore' && s.turns>=8 && s.found){
       s.phase='omen'; s.turns=0; out.push(say(SCRIPT.foes[s.visited[s.place]-1].omen));
     } else if(s.phase==='omen' && s.turns>=2){
       const n = s.visited[s.place]-1, f = FOES[n];
